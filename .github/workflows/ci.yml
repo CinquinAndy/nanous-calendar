@@ -49,7 +49,8 @@ jobs:
         run: bun run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-          # Valeurs factices : src/lib/env.ts exige ces variables, le build ne contacte aucun service.
+          # Valeurs factices : src/lib/env.ts exige ces variables. Le build ne contacte ni la base,
+          # ni Clerk, ni Resend ; il télécharge seulement les polices Google (next/font/google).
           POCKETBASE_URL: http://127.0.0.1:5
           POCKETBASE_SUPERUSER_TOKEN: factice
           CLERK_WEBHOOK_SIGNING_SECRET: factice
