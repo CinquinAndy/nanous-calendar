@@ -5,23 +5,16 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createPb } from '@/lib/pocketbase'
 import { RATE_LIMIT_MESSAGE, rateLimit } from '@/lib/rate-limit'
+import { safeNextPath } from '@/lib/safe-next'
 import { ensureUser } from '@/lib/users'
 import type { ActionResult, UserRole } from '@/types'
 
 const roleSchema = z.enum(['teacher', 'parent'])
-// Chemin relatif interne uniquement : refuse //host, /\host (les navigateurs
-// traitent \ comme /) et tout caractère de contrôle → pas d'open redirect.
-const nextSchema = z
-	.string()
-	.max(300)
-	.regex(/^\/(?![/\\])[\x20-\x7E]*$/)
-	.refine(v => !v.includes('\\'), 'Chemin invalide')
-	.optional()
 
 /** Choix du rôle à l'inscription. Écrit dans Clerk (publicMetadata) et dans le miroir PocketBase. */
 export async function completeOnboarding(role: UserRole, next?: string): Promise<void> {
 	const parsedRole = roleSchema.parse(role)
-	const parsedNext = nextSchema.safeParse(next).data
+	const parsedNext = safeNextPath(next)
 
 	const { userId } = await auth()
 	if (!userId) redirect('/sign-in')

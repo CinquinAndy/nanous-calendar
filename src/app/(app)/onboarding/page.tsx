@@ -2,13 +2,15 @@ import { GraduationCap, Users } from 'lucide-react'
 import { redirect } from 'next/navigation'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { completeOnboarding } from '@/lib/actions/profile'
+import { safeNextPath } from '@/lib/safe-next'
 import { ensureUser } from '@/lib/users'
 
 export const metadata = { title: 'Bienvenue' }
 
 export default async function OnboardingPage({ searchParams }: PageProps<'/onboarding'>) {
 	const params = await searchParams
-	const next = typeof params.next === 'string' ? params.next : undefined
+	// Chemin interne uniquement : un `next` externe (https://…, //hôte) est ignoré
+	const next = safeNextPath(params.next)
 
 	const user = await ensureUser()
 	if (!user) redirect('/sign-in')
