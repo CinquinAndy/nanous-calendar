@@ -1,0 +1,59 @@
+# Contrôle de chaque PR et de main : installation figée, typage, lint, tests, build.
+# Aucun secret du dépôt n'est utilisé : le build tourne avec des valeurs factices.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verifications:
+    name: Typage, lint, tests et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer bun (version du champ packageManager)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Installer les dépendances (lockfile figé, sans scripts d'installation)
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Générer les types de routes Next
+        run: bunx next typegen
+
+      - name: Typage
+        run: bun run typecheck
+
+      - name: Lint et format (biome, sans écriture)
+        run: bunx biome ci
+
+      - name: Tests unitaires
+        run: bun test
+
+      - name: Build
+        run: bun run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          # Valeurs factices : src/lib/env.ts exige ces variables. Le build ne contacte ni la base,
+          # ni Clerk, ni Resend ; il télécharge seulement les polices Google (next/font/google).
+          POCKETBASE_URL: http://127.0.0.1:5
+          POCKETBASE_SUPERUSER_TOKEN: factice
+          CLERK_WEBHOOK_SIGNING_SECRET: factice
+          RESEND_API_KEY: factice
+          EMAIL_FROM: factice@example.invalid
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
