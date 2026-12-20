@@ -7,6 +7,9 @@ const nextSchema = z
 	.max(300)
 	.regex(/^\/(?![/\\])[\x20-\x7E]*$/)
 	.refine(v => !v.includes('\\'), 'Chemin invalide')
+	// Une fois les segments « . » et « .. » résolus (« /..//hôte », « /%2e%2e//hôte »),
+	// le chemin ne doit toujours pas commencer par // : rien qui ressemble à une autre adresse.
+	.refine(v => !new URL(v, 'https://interne.invalid').pathname.startsWith('//'), 'Chemin invalide')
 
 /**
  * Valide le paramètre `next` (retour après connexion ou onboarding).

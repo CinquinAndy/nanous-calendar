@@ -18,6 +18,11 @@ describe('safeNextPath', () => {
 		expect(safeNextPath('/r/..\\\\evil.example')).toBeUndefined()
 		expect(safeNextPath('javascript:alert(1)')).toBeUndefined()
 		expect(safeNextPath('evil.example')).toBeUndefined()
+		// Segments . et .. qui, une fois résolus, donnent //evil.example
+		expect(safeNextPath('/..//evil.example')).toBeUndefined()
+		expect(safeNextPath('/.//evil.example')).toBeUndefined()
+		expect(safeNextPath('/%2e%2e//evil.example')).toBeUndefined()
+		expect(safeNextPath('/r/../..//evil.example')).toBeUndefined()
 	})
 
 	test('refuse les caractères de contrôle et les valeurs trop longues', () => {
