@@ -10,14 +10,6 @@
 		"labels": ["security"],
 		"minimumReleaseAge": null
 	},
-	"lockFileMaintenance": {
-		"description": "Rafraîchissement hebdomadaire de bun.lock, fusionné seul une fois la CI verte. bun ne connaît pas le délai de 3 jours de Renovate : les versions indirectes prises ici peuvent être récentes.",
-		"enabled": true,
-		"minimumReleaseAge": null,
-		"automerge": true,
-		"automergeType": "pr",
-		"automergeStrategy": "squash"
-	},
 	"packageRules": [
 		{
 			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 3 jours et CI verte.",
