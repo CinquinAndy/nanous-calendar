@@ -97,7 +97,7 @@ async function fumee() {
 		{ path: '/api/health', status: 200, contains: ['"status":"ok"'] },
 		{ path: '/', status: 200, contains: ['Comment ça marche', '/sign-up'] },
 		{ path: '/sign-in', status: 200, contains: ['<title>Se connecter'] },
-		{ path: '/sign-up', status: 200, contains: ['<title>'] },
+		{ path: '/sign-up', status: 200, contains: ['<title>Créer un compte gratuit'] },
 		{ path: '/mentions-legales', status: 200, contains: ['Mentions légales'] },
 		{ path: '/plan-du-site', status: 200, contains: ['Plan du site'] },
 		{ path: '/robots.txt', status: 200, contains: ['User-Agent'] },
