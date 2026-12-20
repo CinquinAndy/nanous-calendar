@@ -5,20 +5,46 @@
 	"internalChecksFilter": "strict",
 	"osvVulnerabilityAlerts": true,
 	"vulnerabilityAlerts": {
+		"description": "Correctif d'une faille connue : PR ouverte sans attendre les 3 jours, étiquetée. Les règles ci-dessous décident toujours si elle fusionne seule.",
 		"enabled": true,
+		"labels": ["security"],
 		"minimumReleaseAge": null
+	},
+	"lockFileMaintenance": {
+		"description": "Rafraîchissement hebdomadaire de bun.lock, fusionné seul une fois la CI verte. bun ne connaît pas le délai de 3 jours de Renovate : les versions indirectes prises ici peuvent être récentes.",
+		"enabled": true,
+		"minimumReleaseAge": null,
+		"automerge": true,
+		"automergeType": "pr",
+		"automergeStrategy": "squash"
 	},
 	"packageRules": [
 		{
+			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 3 jours et CI verte.",
 			"matchUpdateTypes": ["minor", "patch"],
-			"matchCurrentVersion": "!/^0/",
+			"matchCurrentVersion": "!/^v?0\\./",
 			"automerge": true,
 			"automergeType": "pr",
 			"automergeStrategy": "squash"
 		},
 		{
-			"matchUpdateTypes": ["major"],
+			"description": "Paquet en 0.x : seul un correctif fusionne seul. Une mineure 0.x peut casser, elle attend une personne.",
+			"matchUpdateTypes": ["patch"],
+			"matchCurrentVersion": "/^v?0\\./",
+			"automerge": true,
+			"automergeType": "pr",
+			"automergeStrategy": "squash"
+		},
+		{
+			"description": "Remplacement d'un paquet par un autre : jamais fusionné seul.",
+			"matchUpdateTypes": ["replacement"],
 			"automerge": false
+		},
+		{
+			"description": "Version majeure : jamais fusionnée seule. La PR reste ouverte pour que la CI dise si elle casse.",
+			"matchUpdateTypes": ["major"],
+			"automerge": false,
+			"addLabels": ["major"]
 		}
 	]
 }
