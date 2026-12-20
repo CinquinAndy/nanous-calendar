@@ -1,4 +1,5 @@
-# Contrôle de chaque PR et de main : installation figée, typage, lint, tests, build.
+# Contrôle de chaque PR et de main : installation figée, typage, lint, tests, build,
+# puis test de fumée de l'appli construite (job « fumee »).
 # Aucun secret du dépôt n'est utilisé : le build tourne avec des valeurs factices.
 name: CI
 
@@ -57,3 +58,92 @@ jobs:
           RESEND_API_KEY: factice
           EMAIL_FROM: factice@example.invalid
           NEXT_PUBLIC_APP_URL: http://localhost:3000
+
+  fumee:
+    name: Test de fumée (appli construite)
+    # Démarre l'appli comme en production (bun run build puis bun run start, Node 22 comme Railpack)
+    # avec un PocketBase jetable, puis vérifie les pages principales : scripts/fumee.ts.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      pocketbase:
+        # Même image que le PocketBase de Coolify, version figée
+        image: ghcr.io/coollabsio/pocketbase:0.39.11@sha256:d97b76634af15bd84fef1f0350e8eea7c1bd17747c6b33dd033a437321940e63
+        ports:
+          - 8090:8080
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Valeurs factices : rien ne part vers Clerk ni Resend. La clé publique Clerk désigne un
+      # domaine inexistant ; elle n'est lue que par le navigateur, que ce test n'utilise pas.
+      POCKETBASE_URL: http://127.0.0.1:8090
+      CLERK_SECRET_KEY: sk_live_factice
+      CLERK_WEBHOOK_SIGNING_SECRET: factice
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuZXhhbXBsZS5pbnZhbGlkJA==
+      RESEND_API_KEY: factice
+      EMAIL_FROM: factice@example.invalid
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer bun (version du champ packageManager)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Installer Node 22 (version de la production)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Installer les dépendances (lockfile figé, sans scripts d'installation)
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Préparer PocketBase (superutilisateur jetable, collections)
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8090/api/health > /dev/null 2>&1 && break
+            sleep 1
+          done
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          docker exec "${{ job.services.pocketbase.id }}" /app/pocketbase superuser upsert fumee@example.invalid "$password" > /dev/null
+          token=$(jq -nc --arg p "$password" '{identity: "fumee@example.invalid", password: $p}' \
+            | curl -fsS -X POST http://127.0.0.1:8090/api/collections/_superusers/auth-with-password \
+              -H 'Content-Type: application/json' --data @- \
+            | jq -r .token)
+          echo "::add-mask::$token"
+          echo "POCKETBASE_SUPERUSER_TOKEN=$token" >> "$GITHUB_ENV"
+          POCKETBASE_SUPERUSER_TOKEN="$token" bun run setup:pocketbase
+
+      - name: Build
+        run: bun run build
+
+      - name: Démarrer l'appli (bun run start, comme Railpack)
+        run: |
+          nohup bun run start -p 3000 > "$RUNNER_TEMP/serveur.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:3000/api/health > /dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          echo "L'appli ne répond pas sur /api/health après 60 s"
+          cat "$RUNNER_TEMP/serveur.log"
+          exit 1
+
+      - name: Vérifier les pages principales
+        run: bun scripts/fumee.ts
+        env:
+          APP_URL: http://127.0.0.1:3000
+
+      - name: Aucune erreur dans le journal du serveur
+        run: |
+          if grep -nE '⨯|Error' "$RUNNER_TEMP/serveur.log"; then
+            echo "Le serveur a journalisé une erreur pendant le test (voir ci-dessus)"
+            exit 1
+          fi
+
+      - name: Journal du serveur
+        if: always()
+        run: cat "$RUNNER_TEMP/serveur.log" 2>/dev/null || true
