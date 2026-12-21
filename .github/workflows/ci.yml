@@ -31,6 +31,11 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - name: Installer Node (version de .node-version, comme Railpack)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
       - name: Installer les dépendances (lockfile figé, sans scripts d'installation)
         run: bun install --frozen-lockfile --ignore-scripts
 
@@ -61,7 +66,7 @@ jobs:
 
   fumee:
     name: Test de fumée (appli construite)
-    # Démarre l'appli comme en production (bun run build puis bun run start, Node 22 comme Railpack)
+    # Démarre l'appli comme en production (bun run build puis bun run start, Node de .node-version comme Railpack)
     # avec un PocketBase jetable, puis vérifie les pages principales : scripts/fumee.ts.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -93,10 +98,10 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Installer Node 22 (version de la production)
+      - name: Installer Node (version de .node-version, comme Railpack)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .node-version
 
       - name: Installer les dépendances (lockfile figé, sans scripts d'installation)
         run: bun install --frozen-lockfile --ignore-scripts
