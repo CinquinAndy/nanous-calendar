@@ -12,20 +12,28 @@
 	},
 	"packageRules": [
 		{
-			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 3 jours et CI verte.",
+			"description": "Renovate ne lit pas bun.lock : il ne propose pas une version que la plage « ^ » permet déjà. « bump » relève la plage à chaque version. Limité aux paquets : engines et .node-version gardent leur minimum et leur majeure.",
+			"matchManagers": ["bun"],
+			"matchDepTypes": ["dependencies", "devDependencies"],
+			"rangeStrategy": "bump"
+		},
+		{
+			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 3 jours et CI verte. Pas de limite de PR ouvertes : les majeures en attente ne la bloquent pas.",
 			"matchUpdateTypes": ["minor", "patch"],
 			"matchCurrentVersion": "!/^v?0\\./",
 			"automerge": true,
 			"automergeType": "pr",
-			"automergeStrategy": "squash"
+			"automergeStrategy": "squash",
+			"prConcurrentLimit": 0
 		},
 		{
-			"description": "Paquet en 0.x : seul un correctif fusionne seul. Une mineure 0.x peut casser, elle attend une personne.",
+			"description": "Paquet en 0.x : seul un correctif fusionne seul. Une mineure 0.x peut casser, elle attend une personne. Pas de limite de PR ouvertes, comme ci-dessus.",
 			"matchUpdateTypes": ["patch"],
 			"matchCurrentVersion": "/^v?0\\./",
 			"automerge": true,
 			"automergeType": "pr",
-			"automergeStrategy": "squash"
+			"automergeStrategy": "squash",
+			"prConcurrentLimit": 0
 		},
 		{
 			"description": "Remplacement d'un paquet par un autre : jamais fusionné seul.",
