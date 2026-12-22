@@ -1,0 +1,3 @@
+[install]
+# Même délai que renovate.json (3 jours) : Renovate lance un simple « bun install », qui verrouillerait sinon la version la plus récente de la plage.
+minimumReleaseAge = 259200
