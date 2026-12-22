@@ -15,7 +15,7 @@
 		"test:e2e": "playwright test",
 		"setup:pocketbase": "bun scripts/setup-pocketbase.ts"
 	},
-	"packageManager": "bun@1.4.5",
+	"packageManager": "bun@1.5.0",
 	"engines": {
 		"node": ">=20.0.0"
 	},
