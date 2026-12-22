@@ -28,7 +28,11 @@ confirmation (Google Calendar + .ics).
 - `bun dev` — dev server (branché sur le PocketBase prod)
 - `bun run check` — biome check --write (lint + format)
 - `bun run typecheck` — tsc --noEmit
-- `bun test` — tests unitaires (lib/slots, lib/datetime, lib/slug, lib/calendar)
+- `bun test` — tests unitaires (`src/lib/__tests__`)
+- `bun run test:integration` — actions serveur, webhook Clerk et emails contre un PocketBase jetable (`tests/integration`)
+- `bun run test:e2e` — parcours Playwright sur l'appli construite (`e2e`) ; Clerk et Resend sont remplacés par
+  `e2e/faux-services.ts`. Variables et ordre de démarrage de ces deux suites : job `fumee` de `.github/workflows/ci.yml`.
+  Elles écrivent en base et refusent toute adresse autre que cette machine.
 - `bun run setup:pocketbase` — script idempotent de création/màj des collections PB (API admin)
 
 ## Conventions
