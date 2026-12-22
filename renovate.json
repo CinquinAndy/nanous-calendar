@@ -36,6 +36,12 @@
 			"prConcurrentLimit": 0
 		},
 		{
+			"description": "Clerk (connexion) : paquets groupés, jamais fusionnés seuls. La CI ne couvre ni les formulaires ni l'instance de production.",
+			"matchPackageNames": ["@clerk/**"],
+			"groupName": "Clerk",
+			"automerge": false
+		},
+		{
 			"description": "Remplacement d'un paquet par un autre : jamais fusionné seul.",
 			"matchUpdateTypes": ["replacement"],
 			"automerge": false
