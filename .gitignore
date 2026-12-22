@@ -45,3 +45,7 @@ next-env.d.ts
 public/landing/hero_old.mp4
 public/landing/hero (copy).mp4
 public/landing/opengraph-image.png
+
+# playwright
+/test-results/
+/playwright-report/

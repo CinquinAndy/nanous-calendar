@@ -1,5 +1,7 @@
 # Contrôle de chaque PR et de main : installation figée, typage, lint, tests, build,
-# puis test de fumée de l'appli construite (job « fumee »).
+# puis test de fumée, tests d'intégration et parcours navigateur (job « fumee »).
+# Les deux noms de jobs sont exigés par la protection de main : ne pas les changer, et garder
+# les nouveaux tests dans l'un des deux pour qu'ils bloquent aussi les fusions de Renovate.
 # Aucun secret du dépôt n'est utilisé : le build tourne avec des valeurs factices.
 name: CI
 
@@ -67,9 +69,10 @@ jobs:
   fumee:
     name: Test de fumée (appli construite)
     # Démarre l'appli comme en production (bun run build puis bun run start, Node de .node-version comme Railpack)
-    # avec un PocketBase jetable, puis vérifie les pages principales : scripts/fumee.ts.
+    # avec un PocketBase jetable, puis vérifie les pages principales (scripts/fumee.ts), les actions
+    # serveur (tests/integration) et les parcours complets dans Chromium (e2e).
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       pocketbase:
         # Même image que le PocketBase de Coolify, version figée
@@ -78,15 +81,20 @@ jobs:
           - 8090:8080
     env:
       NEXT_TELEMETRY_DISABLED: '1'
-      # Valeurs factices : rien ne part vers Clerk ni Resend. La clé publique Clerk désigne un
-      # domaine inexistant ; elle n'est lue que par le navigateur, que ce test n'utilise pas.
+      # Valeurs factices : rien ne part vers Clerk ni Resend, e2e/faux-services.ts répond à leur place.
+      # La clé publique Clerk désigne un domaine inexistant (clerk.example.invalid).
       POCKETBASE_URL: http://127.0.0.1:8090
       CLERK_SECRET_KEY: sk_live_factice
       CLERK_WEBHOOK_SIGNING_SECRET: factice
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuZXhhbXBsZS5pbnZhbGlkJA==
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /sign-up
+      CLERK_API_URL: http://127.0.0.1:4010
       RESEND_API_KEY: factice
+      RESEND_BASE_URL: http://127.0.0.1:4010
       EMAIL_FROM: factice@example.invalid
-      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      APP_URL: http://127.0.0.1:3000
+      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3000
     steps:
       - name: Récupérer le code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,6 +131,19 @@ jobs:
           echo "POCKETBASE_SUPERUSER_TOKEN=$token" >> "$GITHUB_ENV"
           POCKETBASE_SUPERUSER_TOKEN="$token" bun run setup:pocketbase
 
+      - name: Démarrer les faux services (Clerk et Resend)
+        run: |
+          nohup bun e2e/faux-services.ts > "$RUNNER_TEMP/faux-services.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:4010/sante > /dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/faux-services.log"
+          exit 1
+
+      - name: Tests d'intégration (actions serveur, webhook Clerk, emails)
+        run: bun run test:integration
+
       - name: Build
         run: bun run build
 
@@ -139,8 +160,12 @@ jobs:
 
       - name: Vérifier les pages principales
         run: bun scripts/fumee.ts
-        env:
-          APP_URL: http://127.0.0.1:3000
+
+      - name: Installer Chromium (version de Playwright du lockfile)
+        run: bunx playwright install --with-deps --only-shell chromium
+
+      - name: Parcours dans le navigateur
+        run: bun run test:e2e
 
       - name: Aucune erreur dans le journal du serveur
         run: |
@@ -149,6 +174,6 @@ jobs:
             exit 1
           fi
 
-      - name: Journal du serveur
+      - name: Journaux du serveur et des faux services
         if: always()
-        run: cat "$RUNNER_TEMP/serveur.log" 2>/dev/null || true
+        run: cat "$RUNNER_TEMP/serveur.log" "$RUNNER_TEMP/faux-services.log" 2>/dev/null || true
