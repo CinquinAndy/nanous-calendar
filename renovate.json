@@ -1,11 +1,11 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": ["config:recommended"],
-	"minimumReleaseAge": "3 days",
+	"minimumReleaseAge": "1 day",
 	"internalChecksFilter": "strict",
 	"osvVulnerabilityAlerts": true,
 	"vulnerabilityAlerts": {
-		"description": "Correctif d'une faille connue : PR ouverte sans attendre les 3 jours, étiquetée. Les règles ci-dessous décident toujours si elle fusionne seule.",
+		"description": "Correctif d'une faille connue : PR ouverte sans attendre 1 jour, étiquetée. Si la version a moins de 24 h, Bun refuse encore de la verrouiller (bunfig.toml) : la CI reste rouge jusqu'à une relance de la PR. Les règles ci-dessous décident toujours si elle fusionne seule.",
 		"enabled": true,
 		"labels": ["security"],
 		"minimumReleaseAge": null
@@ -18,7 +18,7 @@
 			"rangeStrategy": "bump"
 		},
 		{
-			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 3 jours et CI verte. Pas de limite de PR ouvertes : les majeures en attente ne la bloquent pas.",
+			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 1 jour et CI verte. Pas de limite de PR ouvertes : les majeures en attente ne la bloquent pas.",
 			"matchUpdateTypes": ["minor", "patch"],
 			"matchCurrentVersion": "!/^v?0\\./",
 			"automerge": true,
