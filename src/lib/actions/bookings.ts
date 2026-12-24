@@ -1,11 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import type { ClientResponseError } from 'pocketbase'
 import { z } from 'zod'
 import { toDate } from '@/lib/datetime'
 import { sendBookingConfirmation } from '@/lib/email'
-import { logInfo } from '@/lib/log'
-import { isPbError } from '@/lib/pb-errors'
+import { logError, logInfo } from '@/lib/log'
+import { isPbError, isUniqueViolation } from '@/lib/pb-errors'
 import { createPb } from '@/lib/pocketbase'
 import { RATE_LIMIT_MESSAGE, rateLimit } from '@/lib/rate-limit'
 import { queueTeacherBookingNotification } from '@/lib/teacher-notify'
@@ -19,11 +20,15 @@ const bookingSchema = z.object({
 
 export type BookingFormInput = z.infer<typeof bookingSchema>
 
+const SLOT_GONE = 'Ce créneau n’existe plus.'
+const SLOT_JUST_TAKEN = 'Ce créneau vient d’être complété par une autre famille, choisissez-en un autre.'
+const BOOKING_REFUSED =
+	'La réservation n’a pas pu être enregistrée : ce créneau n’est peut-être plus disponible. Choisissez-en un autre ou réessayez.'
+
 /**
- * Réserve un créneau. PocketBase n'a pas de transactions REST : on applique
- * insertion optimiste + re-check du rang + auto-suppression en cas de dépassement.
- * L'index unique partiel (event, parent, status=confirmed) garantit côté base
- * qu'un parent n'a qu'une réservation active par réunion.
+ * Réserve un créneau. PocketBase n'a pas de transactions REST : ce sont deux index
+ * uniques partiels (status=confirmed) qui garantissent côté base une seule famille par
+ * place (slot, seat) et une seule réservation active par parent et par réunion (event, parent).
  */
 export async function createBooking(
 	slotId: string,
@@ -47,7 +52,7 @@ export async function createBooking(
 		event = await pb.collection('events').getOne<EventRecord>(slot.event)
 	} catch (err) {
 		if (isPbError(err, 404)) {
-			return { ok: false, error: 'Ce créneau n’existe plus.' }
+			return { ok: false, error: SLOT_GONE }
 		}
 		throw err
 	}
@@ -59,59 +64,93 @@ export async function createBooking(
 		return { ok: false, error: 'Ce créneau est déjà passé.' }
 	}
 
-	// Déjà une réservation active sur cette réunion ?
-	const existing = await pb.collection('bookings').getList<BookingRecord>(1, 1, {
-		filter: pb.filter('event = {:event} && parent = {:parent} && status = "confirmed"', {
-			event: event.id,
-			parent: user.id,
-		}),
-	})
-	if (existing.totalItems > 0) {
-		return {
-			ok: false,
-			error: 'Vous avez déjà un rendez-vous pour cette réunion. Annulez-le d’abord pour en choisir un autre.',
-		}
-	}
-
-	// Pré-check de capacité (réponse rapide si déjà complet)
-	const confirmed = await pb.collection('bookings').getList<BookingRecord>(1, 1, {
-		filter: pb.filter('slot = {:slot} && status = "confirmed"', { slot: slotId }),
-	})
-	if (confirmed.totalItems >= slot.capacity) {
-		return { ok: false, error: 'Ce créneau est complet, choisissez-en un autre.' }
-	}
-
-	// Insertion optimiste
-	let booking: BookingRecord
-	try {
-		booking = await pb.collection('bookings').create<BookingRecord>({
-			slot: slotId,
-			event: event.id,
-			parent: user.id,
-			child_name: parsed.data.childName,
-			comment: parsed.data.comment,
-			status: 'confirmed',
+	// Chaque famille prend la plus petite place libre ; l'index unique (slot, seat) n'en accepte
+	// qu'une par place. Un refus veut dire que la place vient d'être prise : on relit et on
+	// essaie la suivante, au plus `capacity` fois.
+	let booking: BookingRecord | null = null
+	for (let attempt = 0; attempt <= slot.capacity && !booking; attempt++) {
+		// Déjà une réservation active sur cette réunion ?
+		const existing = await pb.collection('bookings').getList<BookingRecord>(1, 1, {
+			filter: pb.filter('event = {:event} && parent = {:parent} && status = "confirmed"', {
+				event: event.id,
+				parent: user.id,
+			}),
 		})
-	} catch (err) {
-		// Index unique partiel : course avec une autre réservation du même parent
-		if (isPbError(err, 400)) {
-			return { ok: false, error: 'Vous avez déjà un rendez-vous pour cette réunion.' }
+		if (existing.totalItems > 0) {
+			return {
+				ok: false,
+				error: 'Vous avez déjà un rendez-vous pour cette réunion. Annulez-le d’abord pour en choisir un autre.',
+			}
 		}
-		throw err
+
+		const confirmed = await pb.collection('bookings').getFullList<BookingRecord>({
+			filter: pb.filter('slot = {:slot} && status = "confirmed"', { slot: slotId }),
+			fields: 'id,seat',
+		})
+		// On compte toutes les réservations, y compris celles sans numéro de place
+		if (confirmed.length >= slot.capacity) {
+			if (attempt === 0) return { ok: false, error: 'Ce créneau est complet, choisissez-en un autre.' }
+			break
+		}
+		const taken = new Set(confirmed.map(b => b.seat))
+		let seat = 1
+		while (taken.has(seat)) seat++
+
+		try {
+			booking = await pb.collection('bookings').create<BookingRecord>({
+				slot: slotId,
+				event: event.id,
+				parent: user.id,
+				child_name: parsed.data.childName,
+				comment: parsed.data.comment,
+				status: 'confirmed',
+				seat,
+			})
+		} catch (err) {
+			if (isUniqueViolation(err, 'seat')) continue
+			// Course avec une autre réservation du même parent
+			if (isUniqueViolation(err, 'parent')) {
+				return { ok: false, error: 'Vous avez déjà un rendez-vous pour cette réunion.' }
+			}
+			if (!isPbError(err, 400)) throw err
+			// Autre refus de la base, par exemple un créneau supprimé pendant la validation.
+			// Le détail ne contient que des noms de champs et des codes, aucune donnée saisie.
+			const { data } = (err as ClientResponseError).response
+			logError('booking', 'réservation refusée par la base', { slotId, data })
+			revalidatePath(`/r/${event.slug}`)
+			return { ok: false, error: BOOKING_REFUSED }
+		}
+	}
+	if (!booking) {
+		revalidatePath(`/r/${event.slug}`)
+		return { ok: false, error: SLOT_JUST_TAKEN }
 	}
 
-	// Re-check déterministe : si notre réservation dépasse la capacité, on s'auto-supprime
+	// Filet pour ce que l'index ne voit pas : une réservation sans numéro de place écrite au même
+	// moment par une ancienne version de l'appli, l'index pas encore posé sur la base, ou un créneau
+	// que la prof vient de modifier (capacité relue ici) ou de supprimer.
+	let capacity = 0
+	try {
+		capacity = (await pb.collection('slots').getOne<SlotRecord>(slotId)).capacity
+	} catch (err) {
+		if (!isPbError(err, 404)) throw err
+	}
 	const all = await pb.collection('bookings').getFullList<BookingRecord>({
 		filter: pb.filter('slot = {:slot} && status = "confirmed"', { slot: slotId }),
 		sort: 'created,id',
 		fields: 'id',
 	})
 	const rank = all.findIndex(b => b.id === booking.id) + 1
-	if (rank === 0 || rank > slot.capacity) {
-		logInfo('booking', 'course perdue sur le créneau, auto-suppression', { slotId, rank, capacity: slot.capacity })
-		await pb.collection('bookings').delete(booking.id)
+	if (rank === 0 || rank > capacity) {
+		logInfo('booking', 'course perdue sur le créneau, auto-suppression', { slotId, rank, capacity })
+		try {
+			await pb.collection('bookings').delete(booking.id)
+		} catch (err) {
+			// Déjà effacée avec le créneau
+			if (!isPbError(err, 404)) throw err
+		}
 		revalidatePath(`/r/${event.slug}`)
-		return { ok: false, error: 'Ce créneau vient d’être complété par une autre famille, choisissez-en un autre.' }
+		return { ok: false, error: capacity === 0 ? SLOT_GONE : SLOT_JUST_TAKEN }
 	}
 
 	// Emails non bloquants : confirmation immédiate au parent ; notification prof

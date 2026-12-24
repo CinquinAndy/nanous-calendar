@@ -43,8 +43,11 @@ confirmation (Google Calendar + .ics).
 - Données : `users` (miroir Clerk, sync par webhook `/webhooks` + `ensureUser` lazy), `events`, `slots`,
   `bookings` (soft-cancel via `status`, jamais de delete ; 1 résa active max par parent/réunion garantie
   par un index unique partiel SQLite).
-- Concurrence réservation : insertion optimiste + re-check du rang (tri `created,id`) + auto-suppression
-  si dépassement de capacité — PB n'a pas de transactions REST, ne pas introduire de compteur dénormalisé.
+- Concurrence réservation : chaque résa confirmée porte un numéro de place (`seat`, 1 à `capacity`) et
+  l'index unique partiel (`slot`, `seat`) refuse la deuxième famille sur la même place. Toujours compter toutes
+  les résas du créneau puis prendre la plus petite place libre ; `seat = 0` = résa antérieure au champ, hors index.
+  PB n'a pas de transactions REST, ne pas introduire de compteur dénormalisé.
+- Emails : tout envoi passe par `sendEmail` (`lib/email.ts`), limité par heure, par adresse et par type d'envoi (parents, prof).
 - UI : composants shadcn dans `src/components/ui` (générés, ne pas réécrire à la main), composants métier
   dans `src/components/{event-page,dashboard,shared}`. Jamais de couleur hardcodée — uniquement les tokens
   du thème (`bg-primary`, `text-muted-foreground`…) pour rester compatible tweakcn.

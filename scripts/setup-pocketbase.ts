@@ -4,7 +4,8 @@
  *
  * - Remplace la collection auth `users` par défaut par une collection base (miroir Clerk)
  * - Crée/complète users, events, slots, bookings avec rules verrouillées (null = superuser only)
- * - Pose les index, dont l'index unique partiel "1 réservation active par parent par réunion"
+ * - Pose les index, dont les deux index uniques partiels des réservations confirmées :
+ *   une seule par parent et par réunion, une seule par place d'un créneau
  * - Active la Batch API (création transactionnelle des créneaux)
  */
 
@@ -176,12 +177,16 @@ async function main() {
 			text('comment', { max: 500 }),
 			select('status', ['confirmed', 'cancelled'], true),
 			date('cancelled_at'),
+			// Numéro de place dans le créneau (1 à capacity). 0 = réservation antérieure à ce champ.
+			{ name: 'seat', type: 'number', onlyInt: true, min: 0 },
 			...autodates,
 		],
 		indexes: [
 			'CREATE INDEX `idx_bookings_slot` ON `bookings` (`slot`)',
 			'CREATE INDEX `idx_bookings_parent` ON `bookings` (`parent`)',
 			"CREATE UNIQUE INDEX `idx_bookings_one_active` ON `bookings` (`event`, `parent`) WHERE `status` = 'confirmed'",
+			// `seat` > 0 : les réservations antérieures (0) restent telles quelles et ne bloquent pas la création de l'index
+			"CREATE UNIQUE INDEX `idx_bookings_slot_seat` ON `bookings` (`slot`, `seat`) WHERE `status` = 'confirmed' AND `seat` > 0",
 		],
 	})
 

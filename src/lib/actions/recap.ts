@@ -66,11 +66,11 @@ export async function sendRecap(eventId: string): Promise<ActionResult<{ totalBo
 			})),
 		})
 	}
-	const sent = await sendEventRecap({ teacher: user, event, days, totalBookings: bookings.length })
-	if (!sent) return { ok: false, error: 'L’envoi de l’email a échoué, réessayez dans un instant.' }
-
-	return {
-		ok: true,
-		data: { totalBookings: bookings.length, recipients: 1 + (event.notify_emails?.length ?? 0) },
+	const recipients = await sendEventRecap({ teacher: user, event, days, totalBookings: bookings.length })
+	if (recipients === null) return { ok: false, error: 'L’envoi de l’email a échoué, réessayez dans un instant.' }
+	if (recipients === 0) {
+		return { ok: false, error: 'Trop d’emails envoyés récemment, patientez quelques minutes puis réessayez.' }
 	}
+
+	return { ok: true, data: { totalBookings: bookings.length, recipients } }
 }

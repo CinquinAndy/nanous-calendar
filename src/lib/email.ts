@@ -1,4 +1,5 @@
 import 'server-only'
+import type { ReactNode } from 'react'
 import { Resend } from 'resend'
 import BookingConfirmationEmail from '@/emails/booking-confirmation'
 import EventRecapEmail from '@/emails/event-recap'
@@ -7,7 +8,49 @@ import TeacherBookingNotificationEmail from '@/emails/teacher-booking-notificati
 import { buildIcs, CALENDAR_TAG, googleCalendarUrl } from '@/lib/calendar'
 import { formatParisDateTime } from '@/lib/datetime'
 import { env } from '@/lib/env'
+import { logError } from '@/lib/log'
+import { type RateLimitOptions, rateLimit } from '@/lib/rate-limit'
 import type { EventRecord, SlotRecord, UserRecord } from '@/types'
+
+const HOUR_MS = 60 * 60_000
+/** Un parent reçoit un email par réservation : 10 d'affilée, puis un toutes les 6 minutes. */
+const PARENT_LIMIT: RateLimitOptions = { limit: 10, windowMs: HOUR_MS }
+/** La prof et ses adresses de suivi : 30 d'affilée, puis un toutes les 2 minutes (les rafales sont déjà groupées). */
+const TEACHER_LIMIT: RateLimitOptions = { limit: 30, windowMs: HOUR_MS }
+
+type Email = {
+	to: string
+	cc?: string[]
+	replyTo?: string
+	subject: string
+	react: ReactNode
+	attachments?: { filename: string; content: string }[]
+}
+
+/**
+ * Seul point d'envoi, limité par heure, par adresse et par compte. Une copie au-delà de sa limite
+ * est retirée. Retourne le nombre de destinataires servis, 0 si la limite bloque l'envoi.
+ */
+async function sendEmail(
+	account: UserRecord,
+	limit: RateLimitOptions,
+	{ to, cc = [], ...email }: Email
+): Promise<number> {
+	const allowed = (key: string) => rateLimit(`email:${limit.limit}:${key}`, limit)
+	if (!allowed(account.id) || !allowed(to.toLowerCase())) {
+		logError('email', 'limite par heure atteinte, email non envoyé', { userId: account.id })
+		return 0
+	}
+	const allowedCc = cc.filter(address => allowed(address.toLowerCase()))
+	const { error } = await new Resend(env.RESEND_API_KEY).emails.send({
+		...email,
+		from: env.EMAIL_FROM,
+		to,
+		cc: allowedCc.length > 0 ? allowedCc : undefined,
+	})
+	if (error) throw error
+	return 1 + allowedCc.length
+}
 
 /**
  * Email de confirmation au parent : récap + bouton Google Calendar + .ics joint.
@@ -40,9 +83,7 @@ export async function sendBookingConfirmation({
 		}
 		const ics = buildIcs(calendarInput)
 
-		const resend = new Resend(env.RESEND_API_KEY)
-		const { error } = await resend.emails.send({
-			from: env.EMAIL_FROM,
+		const sent = await sendEmail(parent, PARENT_LIMIT, {
 			to: parent.contact_email || parent.email,
 			// L'expéditeur ne reçoit rien : une réponse du parent arrive chez la prof
 			replyTo: teacher.contact_email || teacher.email,
@@ -59,11 +100,7 @@ export async function sendBookingConfirmation({
 			}),
 			attachments: ics ? [{ filename: 'rendez-vous.ics', content: Buffer.from(ics).toString('base64') }] : undefined,
 		})
-		if (error) {
-			console.error('Envoi email de confirmation échoué:', error)
-			return false
-		}
-		return true
+		return sent > 0
 	} catch (err) {
 		console.error('Envoi email de confirmation échoué:', err)
 		return false
@@ -100,11 +137,9 @@ export async function sendTeacherBookingNotification({
 		const calendarInput = teacherCalendarInput({ event, slot, childName, parentName, parentEmail, comment, bookingId })
 		const ics = buildIcs(calendarInput)
 
-		const resend = new Resend(env.RESEND_API_KEY)
-		const { error } = await resend.emails.send({
-			from: env.EMAIL_FROM,
+		const sent = await sendEmail(teacher, TEACHER_LIMIT, {
 			to: teacher.contact_email || teacher.email,
-			cc: ccEmails.length > 0 ? ccEmails : undefined,
+			cc: ccEmails,
 			replyTo: parentEmail,
 			subject: `Nouvelle réservation — ${childName} (${event.title})`,
 			react: TeacherBookingNotificationEmail({
@@ -121,11 +156,7 @@ export async function sendTeacherBookingNotification({
 			}),
 			attachments: ics ? [{ filename: 'rendez-vous.ics', content: Buffer.from(ics).toString('base64') }] : undefined,
 		})
-		if (error) {
-			console.error('Envoi email prof échoué:', error)
-			return false
-		}
-		return true
+		return sent > 0
 	} catch (err) {
 		console.error('Envoi email prof échoué:', err)
 		return false
@@ -174,7 +205,8 @@ export function teacherCalendarInput({
 
 /**
  * Récapitulatif complet des rendez-vous d'une réunion, envoyé à la prof et
- * aux emails de suivi. Ne lève jamais.
+ * aux emails de suivi. Ne lève jamais : retourne le nombre de destinataires servis,
+ * 0 si la limite d'emails est atteinte, null si l'envoi a échoué.
  */
 export async function sendEventRecap({
 	teacher,
@@ -186,16 +218,14 @@ export async function sendEventRecap({
 	event: EventRecord
 	days: import('@/emails/event-recap').RecapDay[]
 	totalBookings: number
-}): Promise<boolean> {
+}): Promise<number | null> {
 	try {
 		const teacherName = [teacher.first_name, teacher.last_name].filter(Boolean).join(' ') || 'Enseignant·e'
 		const ccEmails = (event.notify_emails ?? []).slice(0, 5)
 
-		const resend = new Resend(env.RESEND_API_KEY)
-		const { error } = await resend.emails.send({
-			from: env.EMAIL_FROM,
+		return await sendEmail(teacher, TEACHER_LIMIT, {
 			to: teacher.contact_email || teacher.email,
-			cc: ccEmails.length > 0 ? ccEmails : undefined,
+			cc: ccEmails,
 			subject: `Récapitulatif des rendez-vous — ${event.title}`,
 			react: EventRecapEmail({
 				eventTitle: event.title,
@@ -206,14 +236,9 @@ export async function sendEventRecap({
 				planningUrl: `${env.NEXT_PUBLIC_APP_URL}/dashboard/reunions/${event.id}`,
 			}),
 		})
-		if (error) {
-			console.error('Envoi du récapitulatif échoué:', error)
-			return false
-		}
-		return true
 	} catch (err) {
 		console.error('Envoi du récapitulatif échoué:', err)
-		return false
+		return null
 	}
 }
 
@@ -233,11 +258,9 @@ export async function sendTeacherBookingDigest({
 }): Promise<boolean> {
 	try {
 		const ccEmails = (event.notify_emails ?? []).slice(0, 5)
-		const resend = new Resend(env.RESEND_API_KEY)
-		const { error } = await resend.emails.send({
-			from: env.EMAIL_FROM,
+		const sent = await sendEmail(teacher, TEACHER_LIMIT, {
 			to: teacher.contact_email || teacher.email,
-			cc: ccEmails.length > 0 ? ccEmails : undefined,
+			cc: ccEmails,
 			subject: `${entries.length} nouvelles réservations — ${event.title}`,
 			react: TeacherBookingDigestEmail({
 				teacherFirstName: teacher.first_name,
@@ -247,11 +270,7 @@ export async function sendTeacherBookingDigest({
 				planningUrl: `${env.NEXT_PUBLIC_APP_URL}/dashboard/reunions/${event.id}`,
 			}),
 		})
-		if (error) {
-			console.error('Envoi du digest prof échoué:', error)
-			return false
-		}
-		return true
+		return sent > 0
 	} catch (err) {
 		console.error('Envoi du digest prof échoué:', err)
 		return false
