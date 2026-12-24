@@ -35,10 +35,13 @@ const json = (value: unknown, status = 200) =>
 
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
-/** Jeton de session au format de Clerk, valable une heure. */
+/**
+ * Jeton de session au format de Clerk, valable une heure. « cat » est la catégorie des jetons de
+ * session : depuis @clerk/backend 3.28, le SDK traite un jeton qui ne la porte pas comme une déconnexion.
+ */
 function sessionToken(userId: string): string {
 	const now = Math.floor(Date.now() / 1000)
-	const body = `${base64url({ alg: 'RS256', kid: KID, typ: 'JWT' })}.${base64url({
+	const body = `${base64url({ alg: 'RS256', cat: 'cl_B7d4PD111AAA', kid: KID, typ: 'JWT' })}.${base64url({
 		iss: 'https://clerk.example.invalid',
 		azp: APP_URL,
 		sub: userId,
