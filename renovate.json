@@ -1,31 +1,45 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
 	"extends": ["config:recommended"],
-	"minimumReleaseAge": "3 days",
+	"minimumReleaseAge": "1 day",
 	"internalChecksFilter": "strict",
 	"osvVulnerabilityAlerts": true,
 	"vulnerabilityAlerts": {
-		"description": "Correctif d'une faille connue : PR ouverte sans attendre les 3 jours, étiquetée. Les règles ci-dessous décident toujours si elle fusionne seule.",
+		"description": "Correctif d'une faille connue : PR ouverte sans attendre 1 jour, étiquetée. Si la version a moins de 24 h, Bun refuse encore de la verrouiller (bunfig.toml) : la CI reste rouge jusqu'à une relance de la PR. Les règles ci-dessous décident toujours si elle fusionne seule.",
 		"enabled": true,
 		"labels": ["security"],
 		"minimumReleaseAge": null
 	},
 	"packageRules": [
 		{
-			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 3 jours et CI verte.",
+			"description": "Renovate ne lit pas bun.lock : il ne propose pas une version que la plage « ^ » permet déjà. « bump » relève la plage à chaque version. Limité aux paquets : engines et .node-version gardent leur minimum et leur majeure.",
+			"matchManagers": ["bun"],
+			"matchDepTypes": ["dependencies", "devDependencies"],
+			"rangeStrategy": "bump"
+		},
+		{
+			"description": "Mineures et correctifs d'un paquet en version 1.0 ou plus : fusion seule, après 1 jour et CI verte. Pas de limite de PR ouvertes : les majeures en attente ne la bloquent pas.",
 			"matchUpdateTypes": ["minor", "patch"],
 			"matchCurrentVersion": "!/^v?0\\./",
 			"automerge": true,
 			"automergeType": "pr",
-			"automergeStrategy": "squash"
+			"automergeStrategy": "squash",
+			"prConcurrentLimit": 0
 		},
 		{
-			"description": "Paquet en 0.x : seul un correctif fusionne seul. Une mineure 0.x peut casser, elle attend une personne.",
+			"description": "Paquet en 0.x : seul un correctif fusionne seul. Une mineure 0.x peut casser, elle attend une personne. Pas de limite de PR ouvertes, comme ci-dessus.",
 			"matchUpdateTypes": ["patch"],
 			"matchCurrentVersion": "/^v?0\\./",
 			"automerge": true,
 			"automergeType": "pr",
-			"automergeStrategy": "squash"
+			"automergeStrategy": "squash",
+			"prConcurrentLimit": 0
+		},
+		{
+			"description": "Clerk (connexion) : paquets groupés, jamais fusionnés seuls. La CI ne couvre ni les formulaires ni l'instance de production.",
+			"matchPackageNames": ["@clerk/**"],
+			"groupName": "Clerk",
+			"automerge": false
 		},
 		{
 			"description": "Remplacement d'un paquet par un autre : jamais fusionné seul.",
