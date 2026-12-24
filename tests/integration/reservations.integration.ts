@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import { cancelBooking, createBooking } from '@/lib/actions/bookings'
 import { isUniqueViolation } from '@/lib/pb-errors'
 import type { BookingRecord, SlotRecord, UserRecord } from '@/types'
@@ -75,15 +75,32 @@ describe('createBooking', () => {
 			globalThis.fetch = realFetch
 		})
 
-		/** Exécute `before` juste avant chaque insertion : après nos vérifications, avant notre écriture. */
-		function beforeInsert(before: () => Promise<unknown>) {
+		function aroundInsert(around: (insert: () => Promise<Response>) => Promise<Response>) {
 			globalThis.fetch = Object.assign(
-				async (...args: Parameters<typeof fetch>) => {
-					if (args[1]?.method === 'POST' && String(args[0]).includes('/collections/bookings/records')) await before()
-					return await realFetch(...args)
+				(...args: Parameters<typeof fetch>) => {
+					const insert = () => realFetch(...args)
+					const isInsert = args[1]?.method === 'POST' && String(args[0]).includes('/collections/bookings/records')
+					return isInsert ? around(insert) : insert()
 				},
 				{ preconnect: realFetch.preconnect }
 			)
+		}
+
+		/** Exécute `before` juste avant chaque insertion : après nos vérifications, avant notre écriture. */
+		function beforeInsert(before: () => Promise<unknown>) {
+			aroundInsert(async insert => {
+				await before()
+				return await insert()
+			})
+		}
+
+		/** Exécute `after` juste après chaque insertion : avant notre vérification finale. */
+		function afterInsert(after: () => Promise<unknown>) {
+			aroundInsert(async insert => {
+				const response = await insert()
+				await after()
+				return response
+			})
 		}
 
 		/** Retient les insertions jusqu'à ce que `count` familles aient toutes vu le créneau libre. */
@@ -171,6 +188,40 @@ describe('createBooking', () => {
 				await book(slot, faster!, 'Zoé Rapide')
 				await Bun.sleep(5)
 			})
+
+			expect(await createBooking(slot.id, form)).toEqual(justTaken)
+			expect((await confirmedBookings(slot)).map(b => b.child_name)).toEqual(['Zoé Rapide'])
+		})
+
+		it('créneau supprimé pendant la validation : message clair, et le refus reste dans le journal', async () => {
+			const { slot } = await meeting()
+			signIn(await createUser('parent'))
+			beforeInsert(() => pb.collection('slots').delete(slot.id))
+			const log = spyOn(console, 'error').mockImplementation(() => {})
+
+			const result = await createBooking(slot.id, form)
+			const logged = log.mock.calls.flat().join('\n')
+			log.mockRestore()
+
+			expect(result).toMatchObject({ ok: false, error: expect.stringContaining('n’a pas pu être enregistrée') })
+			expect(logged).toContain('validation_missing_rel_records')
+			expect(logged).not.toContain(form.childName)
+		})
+
+		it('créneau supprimé juste après l’écriture : message clair', async () => {
+			const { slot } = await meeting()
+			signIn(await createUser('parent'))
+			afterInsert(() => pb.collection('slots').delete(slot.id))
+
+			expect(await createBooking(slot.id, form)).toEqual({ ok: false, error: 'Ce créneau n’existe plus.' })
+			expect(await confirmedBookings(slot)).toHaveLength(0)
+		})
+
+		it('se retire si la prof a baissé la capacité pendant la réservation', async () => {
+			const { slot } = await meeting(2)
+			await book(slot, await createUser('parent'), 'Zoé Rapide', 1)
+			signIn(await createUser('parent'))
+			beforeInsert(() => pb.collection('slots').update(slot.id, { capacity: 1 }))
 
 			expect(await createBooking(slot.id, form)).toEqual(justTaken)
 			expect((await confirmedBookings(slot)).map(b => b.child_name)).toEqual(['Zoé Rapide'])

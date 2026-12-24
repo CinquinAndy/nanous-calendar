@@ -28,15 +28,18 @@ type Email = {
 }
 
 /**
- * Seul point d'envoi. Les adresses de contact et de suivi sont saisies librement, sans vérification :
- * chaque adresse a sa limite par heure, et le compte qui la choisit aussi (sinon il suffirait de
- * changer d'adresse). Une copie au-delà de sa limite est retirée, le destinataire principal bloque l'envoi.
+ * Seul point d'envoi, limité par heure, par adresse et par compte. Une copie au-delà de sa limite
+ * est retirée. Retourne le nombre de destinataires servis, 0 si la limite bloque l'envoi.
  */
-async function sendEmail(account: UserRecord, limit: RateLimitOptions, { to, cc = [], ...email }: Email) {
+async function sendEmail(
+	account: UserRecord,
+	limit: RateLimitOptions,
+	{ to, cc = [], ...email }: Email
+): Promise<number> {
 	const allowed = (key: string) => rateLimit(`email:${limit.limit}:${key}`, limit)
 	if (!allowed(account.id) || !allowed(to.toLowerCase())) {
 		logError('email', 'limite par heure atteinte, email non envoyé', { userId: account.id })
-		return false
+		return 0
 	}
 	const allowedCc = cc.filter(address => allowed(address.toLowerCase()))
 	const { error } = await new Resend(env.RESEND_API_KEY).emails.send({
@@ -46,7 +49,7 @@ async function sendEmail(account: UserRecord, limit: RateLimitOptions, { to, cc 
 		cc: allowedCc.length > 0 ? allowedCc : undefined,
 	})
 	if (error) throw error
-	return true
+	return 1 + allowedCc.length
 }
 
 /**
@@ -80,7 +83,7 @@ export async function sendBookingConfirmation({
 		}
 		const ics = buildIcs(calendarInput)
 
-		return await sendEmail(parent, PARENT_LIMIT, {
+		const sent = await sendEmail(parent, PARENT_LIMIT, {
 			to: parent.contact_email || parent.email,
 			// L'expéditeur ne reçoit rien : une réponse du parent arrive chez la prof
 			replyTo: teacher.contact_email || teacher.email,
@@ -97,6 +100,7 @@ export async function sendBookingConfirmation({
 			}),
 			attachments: ics ? [{ filename: 'rendez-vous.ics', content: Buffer.from(ics).toString('base64') }] : undefined,
 		})
+		return sent > 0
 	} catch (err) {
 		console.error('Envoi email de confirmation échoué:', err)
 		return false
@@ -133,7 +137,7 @@ export async function sendTeacherBookingNotification({
 		const calendarInput = teacherCalendarInput({ event, slot, childName, parentName, parentEmail, comment, bookingId })
 		const ics = buildIcs(calendarInput)
 
-		return await sendEmail(teacher, TEACHER_LIMIT, {
+		const sent = await sendEmail(teacher, TEACHER_LIMIT, {
 			to: teacher.contact_email || teacher.email,
 			cc: ccEmails,
 			replyTo: parentEmail,
@@ -152,6 +156,7 @@ export async function sendTeacherBookingNotification({
 			}),
 			attachments: ics ? [{ filename: 'rendez-vous.ics', content: Buffer.from(ics).toString('base64') }] : undefined,
 		})
+		return sent > 0
 	} catch (err) {
 		console.error('Envoi email prof échoué:', err)
 		return false
@@ -200,7 +205,8 @@ export function teacherCalendarInput({
 
 /**
  * Récapitulatif complet des rendez-vous d'une réunion, envoyé à la prof et
- * aux emails de suivi. Ne lève jamais.
+ * aux emails de suivi. Ne lève jamais : retourne le nombre de destinataires servis,
+ * 0 si la limite d'emails est atteinte, null si l'envoi a échoué.
  */
 export async function sendEventRecap({
 	teacher,
@@ -212,7 +218,7 @@ export async function sendEventRecap({
 	event: EventRecord
 	days: import('@/emails/event-recap').RecapDay[]
 	totalBookings: number
-}): Promise<boolean> {
+}): Promise<number | null> {
 	try {
 		const teacherName = [teacher.first_name, teacher.last_name].filter(Boolean).join(' ') || 'Enseignant·e'
 		const ccEmails = (event.notify_emails ?? []).slice(0, 5)
@@ -232,7 +238,7 @@ export async function sendEventRecap({
 		})
 	} catch (err) {
 		console.error('Envoi du récapitulatif échoué:', err)
-		return false
+		return null
 	}
 }
 
@@ -252,7 +258,7 @@ export async function sendTeacherBookingDigest({
 }): Promise<boolean> {
 	try {
 		const ccEmails = (event.notify_emails ?? []).slice(0, 5)
-		return await sendEmail(teacher, TEACHER_LIMIT, {
+		const sent = await sendEmail(teacher, TEACHER_LIMIT, {
 			to: teacher.contact_email || teacher.email,
 			cc: ccEmails,
 			subject: `${entries.length} nouvelles réservations — ${event.title}`,
@@ -264,6 +270,7 @@ export async function sendTeacherBookingDigest({
 				planningUrl: `${env.NEXT_PUBLIC_APP_URL}/dashboard/reunions/${event.id}`,
 			}),
 		})
+		return sent > 0
 	} catch (err) {
 		console.error('Envoi du digest prof échoué:', err)
 		return false

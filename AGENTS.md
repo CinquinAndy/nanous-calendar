@@ -47,7 +47,7 @@ confirmation (Google Calendar + .ics).
   l'index unique partiel (`slot`, `seat`) refuse la deuxième famille sur la même place. Toujours compter toutes
   les résas du créneau puis prendre la plus petite place libre ; `seat = 0` = résa antérieure au champ, hors index.
   PB n'a pas de transactions REST, ne pas introduire de compteur dénormalisé.
-- Emails : tout envoi passe par `sendEmail` (`lib/email.ts`), limité par heure et par adresse destinataire.
+- Emails : tout envoi passe par `sendEmail` (`lib/email.ts`), limité par heure, par adresse et par type d'envoi (parents, prof).
 - UI : composants shadcn dans `src/components/ui` (générés, ne pas réécrire à la main), composants métier
   dans `src/components/{event-page,dashboard,shared}`. Jamais de couleur hardcodée — uniquement les tokens
   du thème (`bg-primary`, `text-muted-foreground`…) pour rester compatible tweakcn.

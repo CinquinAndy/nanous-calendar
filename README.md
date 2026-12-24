@@ -37,7 +37,8 @@ Vérifications : `bun run typecheck` · `bun run check` (biome) · `bun test`.
   1 réservation active max par parent et par réunion, garanti même en cas de course.
 - **Course sur le dernier créneau** : chaque réservation prend un numéro de place (`seat`) ; l'index unique
   partiel `(slot, seat) WHERE status = 'confirmed' AND seat > 0` refuse la deuxième famille sur la même place.
-  `bun scripts/controle-reservations.ts` liste (lecture seule) les créneaux au-delà de leur capacité.
+  `bun scripts/controle-reservations.ts` liste (lecture seule) les créneaux au-delà de leur capacité :
+  à lancer avant la migration, et à relancer après la mise en ligne.
 - **Timezone** : saisie/affichage en Europe/Paris, stockage UTC (`src/lib/datetime.ts`, DST testé).
 - **Annulation** : soft-cancel (`status=cancelled`), la place se libère automatiquement.
 
