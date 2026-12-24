@@ -45,13 +45,20 @@ export async function createSlot(event: EventRecord, fields: Partial<SlotRecord>
 	})
 }
 
-export async function book(slot: SlotRecord, parent: UserRecord, childName = 'Léo Martin'): Promise<BookingRecord> {
+/** Réservation écrite directement en base. seat 0 : comme celles d'avant le numéro de place. */
+export async function book(
+	slot: SlotRecord,
+	parent: UserRecord,
+	childName = 'Léo Martin',
+	seat = 0
+): Promise<BookingRecord> {
 	return await pb.collection('bookings').create<BookingRecord>({
 		slot: slot.id,
 		event: slot.event,
 		parent: parent.id,
 		child_name: childName,
 		status: 'confirmed',
+		seat,
 	})
 }
 

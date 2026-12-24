@@ -49,6 +49,8 @@ export type BookingRecord = {
 	comment: string
 	status: BookingStatus
 	cancelled_at: string
+	/** Place occupée dans le créneau (1 à capacity) ; 0 pour les réservations antérieures à ce champ. */
+	seat: number
 	created: string
 	updated: string
 	expand?: {

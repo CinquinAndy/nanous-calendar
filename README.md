@@ -35,8 +35,9 @@ Vérifications : `bun run typecheck` · `bun run check` (biome) · `bun test`.
   lazy `ensureUser()` en secours. Miroir dans la collection `users` (clé `clerk_id` unique).
 - **Anti double-réservation** : index SQLite unique partiel `(event, parent) WHERE status = 'confirmed'` —
   1 réservation active max par parent et par réunion, garanti même en cas de course.
-- **Course sur le dernier créneau** : insertion optimiste → re-check du rang (tri `created,id`) →
-  auto-suppression si dépassement de capacité. Pas de compteur dénormalisé.
+- **Course sur le dernier créneau** : chaque réservation prend un numéro de place (`seat`) ; l'index unique
+  partiel `(slot, seat) WHERE status = 'confirmed' AND seat > 0` refuse la deuxième famille sur la même place.
+  `bun scripts/controle-reservations.ts` liste (lecture seule) les créneaux au-delà de leur capacité.
 - **Timezone** : saisie/affichage en Europe/Paris, stockage UTC (`src/lib/datetime.ts`, DST testé).
 - **Annulation** : soft-cancel (`status=cancelled`), la place se libère automatiquement.
 
