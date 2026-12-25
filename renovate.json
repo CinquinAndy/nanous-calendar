@@ -5,7 +5,7 @@
 	"internalChecksFilter": "strict",
 	"osvVulnerabilityAlerts": true,
 	"vulnerabilityAlerts": {
-		"description": "Correctif d'une faille connue : PR ouverte sans attendre 1 jour, étiquetée. Si la version a moins de 24 h, Bun refuse encore de la verrouiller (bunfig.toml) : la CI reste rouge jusqu'à une relance de la PR. Les règles ci-dessous décident toujours si elle fusionne seule.",
+		"description": "Correctif d'une faille connue : PR ouverte sans attendre 1 jour, étiquetée. Next et les paquets publiés avec lui passent tout de suite. Pour un autre paquet, si la version a moins de 24 h, Bun refuse encore de la verrouiller (bunfig.toml) : la CI reste rouge jusqu'à une relance de la PR. Les règles ci-dessous décident toujours si elle fusionne seule.",
 		"enabled": true,
 		"labels": ["security"],
 		"minimumReleaseAge": null
