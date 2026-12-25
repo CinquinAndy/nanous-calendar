@@ -1,3 +1,31 @@
 [install]
 # Même délai que renovate.json (1 jour) : Renovate lance un simple « bun install », qui verrouillerait sinon la version la plus récente de la plage.
 minimumReleaseAge = 86400
+# Next et les paquets publiés avec lui sont exclus, pour ne pas bloquer un correctif de sécurité de Next. Sans risque de
+# prendre une version trop récente : package.json fixe la version exacte de Next, qui fixe celle des autres. Bun ne
+# comprend pas `@next/*` : un nouveau paquet @next/ de bun.lock est à ajouter ici. Renovate fait quand même attendre
+# leurs mises à jour normales. Autre correctif urgent : ajouter « paquet@version » le temps de la mise à jour.
+minimumReleaseAgeExcludes = [
+  "next",
+  "@next/env",
+  "@next/swc-darwin-arm64",
+  "@next/swc-darwin-x64",
+  "@next/swc-linux-arm64-gnu",
+  "@next/swc-linux-arm64-musl",
+  "@next/swc-linux-x64-gnu",
+  "@next/swc-linux-x64-musl",
+  "@next/swc-win32-arm64-msvc",
+  "@next/swc-win32-x64-msvc",
+  "@next/safe-image-optimization",
+  "@next/safe-image-optimization-darwin-arm64",
+  "@next/safe-image-optimization-darwin-x64",
+  "@next/safe-image-optimization-freebsd-wasm",
+  "@next/safe-image-optimization-linux-arm64-gnu",
+  "@next/safe-image-optimization-linux-arm64-musl",
+  "@next/safe-image-optimization-linux-riscv64-gnu",
+  "@next/safe-image-optimization-linux-x64-gnu",
+  "@next/safe-image-optimization-linux-x64-musl",
+  "@next/safe-image-optimization-webcontainers-wasm",
+  "@next/safe-image-optimization-win32-arm64-msvc",
+  "@next/safe-image-optimization-win32-x64-msvc",
+]
