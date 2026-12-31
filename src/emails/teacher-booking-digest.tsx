@@ -1,4 +1,4 @@
-import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from '@react-email/components'
+import { Body, Container, Head, Heading, Hr, Html, Preview, Section, Text } from 'react-email'
 
 export type DigestEntry = {
 	childName: string
@@ -28,6 +28,7 @@ export default function TeacherBookingDigestEmail({
 			<Head />
 			<Preview>{`${entries.length} nouvelles réservations — ${eventTitle}`}</Preview>
 			<Body
+				lang="fr"
 				style={{ backgroundColor: '#f5f5f5', fontFamily: 'Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}
 			>
 				<Container
