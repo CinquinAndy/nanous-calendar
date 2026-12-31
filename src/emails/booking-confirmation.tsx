@@ -1,4 +1,4 @@
-import { Body, Button, Container, Head, Heading, Hr, Html, Preview, Section, Text } from '@react-email/components'
+import { Body, Button, Container, Head, Heading, Hr, Html, Preview, Section, Text } from 'react-email'
 
 export type BookingConfirmationProps = {
 	parentFirstName: string
@@ -26,6 +26,7 @@ export default function BookingConfirmationEmail({
 			<Head />
 			<Preview>{`Rendez-vous confirmé : ${dateTimeLabel}`}</Preview>
 			<Body
+				lang="fr"
 				style={{ backgroundColor: '#f5f5f5', fontFamily: 'Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}
 			>
 				<Container
