@@ -11,6 +11,9 @@ import { env } from '@/lib/env'
 export function createPb(): PocketBase {
 	const pb = new PocketBase(env.POCKETBASE_URL)
 	pb.autoCancellation(false)
+	// Depuis pocketbase 0.30, un client garde un minuteur pour renouveler son jeton avant la fin. Avec un client par
+	// appel, ils s'accumuleraient des jours en mémoire, pour un jeton fixe qui n'a pas à être renouvelé.
+	pb.autoAuthRefresh(false)
 	pb.authStore.save(env.POCKETBASE_SUPERUSER_TOKEN, null)
 	return pb
 }
