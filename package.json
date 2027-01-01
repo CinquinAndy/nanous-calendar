@@ -39,7 +39,7 @@
 		"react-day-picker": "^10.0.3",
 		"react-dom": "19.3.1",
 		"react-email": "^6.11.23",
-		"resend": "^6.51.2",
+		"resend": "^6.51.3",
 		"server-only": "^0.0.1",
 		"sonner": "^2.0.8",
 		"tailwind-merge": "^3.7.3",
