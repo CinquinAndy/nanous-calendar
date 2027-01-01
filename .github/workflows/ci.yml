@@ -76,7 +76,7 @@ jobs:
     services:
       pocketbase:
         # Même image que le PocketBase de Coolify, version figée
-        image: ghcr.io/coollabsio/pocketbase:0.39.11@sha256:d97b76634af15bd84fef1f0350e8eea7c1bd17747c6b33dd033a437321940e63
+        image: ghcr.io/coollabsio/pocketbase:0.43.3@sha256:9435016f21b0b88f6819b00530fb5670f64a793d9b373afbec907b48a7435652
         ports:
           - 8090:8080
     env:
